@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control | RGB Gaming IoT</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="./assets/css/theme.css" rel="stylesheet">
+  <style>
+    .card-highlight { outline: 2px solid rgba(255,255,255,.35); box-shadow: 0 0 16px rgba(100,180,255,.35) inset; }
+    /* Picker visual */
+    .color-wheel-wrap{ display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+    .color-circle{
+      width:120px; height:120px; border-radius:50%; border:1px solid rgba(255,255,255,.2);
+      background: conic-gradient(
+        red, yellow, lime, cyan, blue, magenta, red
+      );
+      position:relative; cursor: pointer;
+    }
+    .color-circle::after{
+      content:""; position:absolute; inset:8px; border-radius:50%;
+      background: radial-gradient(circle at center, rgba(255,255,255,.9), rgba(255,255,255,0) 60%);
+      mix-blend-mode: color;
+      pointer-events:none;
+    }
+    .color-chip{
+      width:36px; height:36px; border-radius:8px; border:1px solid rgba(219, 226, 235, 0.25);
+    }
+    
+    .seq-card{ background: rgba(17,22,44,.5); border:1px solid rgba(90,116,250,.2); border-radius:.75rem; }
+    .swatch{ width:18px; height:18px; border-radius:4px; border:1px solid rgba(221, 214, 214, 0.3); display:inline-block; margin-right:4px; }
+    .seq-grid{ display:grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-dark navbar-expand-lg">
+  <div class="container">
+    <a class="navbar-brand" href="./admin.html">RGB IoT</a>
+    <div class="navbar-nav">
+      <a class="nav-link" href="./admin.html">Administración</a>
+      <a class="nav-link active" href="./control.html">Control</a>
+      <a class="nav-link" href="./monitor.html">Monitoreo</a>
+    </div>
+  </div>
+</nav>
+
+<main class="container py-4">
+  <!-- Toolbar -->
+  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <h1 class="h4 m-0">Control de dispositivos</h1>
+    <div class="d-flex flex-wrap gap-2">
+      <div class="input-group input-group-sm" style="width: 300px;">
+        <span class="input-group-text">Buscar</span>
+        <input id="q" class="form-control" placeholder="Nombre, IP o HEX/seq">
+        <button id="btnClear" class="btn btn-outline-secondary">Limpiar</button>
+      </div>
+      <button id="btnRefresh" class="btn btn-outline-light btn-sm">Refrescar</button>
+      <button id="btnNew" class="btn btn-primary btn-sm">Nuevo dispositivo</button>
+    </div>
+  </div>
+
+  <!-- Grid -->
+  <div class="row g-3" id="grid"></div>
+
+  <!-- Empty -->
+  <div id="empty" class="text-center text-secondary py-5 d-none">
+    <p class="mb-2">No hay dispositivos que coincidan.</p>
+    <button id="btnNewEmpty" class="btn btn-primary btn-sm">Crear dispositivo</button>
+  </div>
+</main>
+
+<!-- Modal Crear/Editar -->
+<div class="modal fade" id="modalEdit" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content card-gamer">
+    <div class="modal-header">
+      <h5 class="modal-title" id="modalTitle">Nuevo dispositivo</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body">
+      <form class="vstack gap-2" id="formDev" onsubmit="return false;">
+        <input type="hidden" id="devId">
+        <div>
+          <label class="form-label">Nombre</label>
+          <input class="form-control" id="name" placeholder="Tira LED escritorio" required>
+        </div>
+        <div class="row g-2">
+          <div class="col-md-6">
+            <label class="form-label">IP</label>
+            <input class="form-control" id="ip" placeholder="192.168.0.20" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Status</label>
+            <select class="form-select" id="status">
+              <option value="on">on</option>
+              <option value="off">off</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="form-label">Mode (HEX o secuencia)</label>
+          <div class="input-group">
+            <input class="form-control" id="mode" placeholder="#RRGGBB o matutino" required>
+            <button class="btn btn-outline-info" type="button" id="btnPick">Elegir color/seq</button>
+          </div>
+          <div class="form-text">Si empieza con <code>#</code> se valida como HEX #RRGGBB; si no, se guarda como nombre de secuencia.</div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-primary" id="btnSave">Guardar</button>
+    </div>
+  </div></div>
+</div>
+
+<!-- Modal Picker (Color / Secuencias) -->
+<div class="modal fade" id="modalPicker" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg"><div class="modal-content card-gamer">
+    <div class="modal-header">
+      <h5 class="modal-title">Selecciona color o secuencia</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body">
+      <ul class="nav nav-tabs" id="pickerTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabColor" type="button" role="tab">Color</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSeq" type="button" role="tab">Secuencias</button>
+        </li>
+      </ul>
+      <div class="tab-content pt-3">
+        <!-- Color -->
+        <div class="tab-pane fade show active" id="tabColor" role="tabpanel">
+          <div class="color-wheel-wrap">
+            <div class="color-circle" id="wheel"></div>
+            <div class="vstack gap-2">
+              <div class="d-flex align-items-center gap-2">
+                <div class="color-chip" id="preview"></div>
+                <code id="hexOut">#FFFFFF</code>
+              </div>
+              <div class="input-group input-group-sm" style="width:260px;">
+                <span class="input-group-text">HEX</span>
+                <input id="hexInput" class="form-control" value="#FFFFFF">
+              </div>
+              <div style="width:260px;">
+                <label class="form-label mb-1">R</label>
+                <input type="range" id="r" min="0" max="255" value="255" class="form-range">
+                <label class="form-label mb-1">G</label>
+                <input type="range" id="g" min="0" max="255" value="255" class="form-range">
+                <label class="form-label mb-1">B</label>
+                <input type="range" id="b" min="0" max="255" value="255" class="form-range">
+              </div>
+              <button class="btn btn-primary btn-sm" id="btnUseColor">Usar este color</button>
+            </div>
+          </div>
+        </div>
+        <!-- Secuencias -->
+        <div class="tab-pane fade" id="tabSeq" role="tabpanel">
+          <div class="seq-grid" id="seqGrid"></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<!-- Toast -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index:1100">
+  <div id="toast" class="toast align-items-center text-bg-dark border-0" role="alert">
+    <div class="d-flex">
+      <div id="toastMsg" class="toast-body">Listo.</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<!-- Bootstrap bundle PRIMERO -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Page module -->
+<script type="module">
+import { listDevices, createDevice, updateDevice, deleteDevice, getDevice, appendHistorial } from "./js/api.js";
+import { isHexColor, nowCDMXString } from "./js/config.js";
+import { renderModeBadge } from "./js/color.js";
+
+// ===== Iconos según tipo/estado =====
+function detectType(d){
+  if (d.type) return String(d.type).toLowerCase(); // 'bulb' | 'bar' | 'led'
+  const n = String(d.name || "").toLowerCase();
+  if (n.includes("foco") || n.includes("bulb")) return "bulb";
+  if (n.includes("barra") || n.includes("bar"))  return "bar";
+  if (n.includes("tira") || n.includes("strip") || n.includes("led")) return "led";
+  return "led"; // por defecto
+}
+function iconSrc(d){
+  const type = detectType(d);
+  const on = String(d.status||"off").toLowerCase() === "on";
+  const file = `${type}_${on ? "on" : "off"}.png`;
+  return `./assets/img/${file}`;
+}
+
+// ===== Secuencias (catálogo) =====
+const SEQUENCES = [
+  { key:"matutino",      name:"Matutino",      colors:["#FFF5BA","#FFD27F","#FFA45B","#FF7B54"] },
+  { key:"nocturno",      name:"Nocturno",      colors:["#0B1026","#1E2A78","#4B0082","#0FF0FC"] },
+  { key:"respiracion",   name:"Respiración",   colors:["#002B36","#005B96","#00A6FB","#00FFC8"] },
+  { key:"halloween",     name:"Halloween",     colors:["#FF6B00","#1E1E1E","#7A00FF","#FF9E00"] },
+  { key:"independencia", name:"Día de la Independencia (MX)", colors:["#006341","#FFFFFF","#CE1126"] },
+  { key:"san_valentin",  name:"San Valentín",  colors:["#FF2E63","#FF6F91","#FFC2CD","#B61919"] },
+  { key:"navidad",       name:"Navidad",       colors:["#0A8A38","#C91F1F","#F5E960","#0A8A38"] },
+  { key:"bosque",        name:"Bosque",        colors:["#0B3D20","#1B5E20","#4CAF50","#8BC34A"] },
+  { key:"primavera",     name:"Primavera",     colors:["#FFB3C7","#FFD6A5","#FDFFB6","#CAFFBF"] },
+  { key:"verano",        name:"Verano",        colors:["#FFE066","#FFB347","#FF6961","#77DD77"] },
+  { key:"playa",         name:"Playa",         colors:["#2EC4B6","#CBF3F0","#FFBF69","#FFD166"] },
+  { key:"ciberpunk",     name:"Ciberpunk",     colors:["#FF00A8","#00FFF5","#5B2C6F","#240046"] },
+  { key:"aurora",        name:"Aurora",        colors:["#00FF87","#00B4D8","#7400B8","#48BFE3"] }
+];
+function isSequenceName(v){ return SEQUENCES.some(s => s.key===v || s.name.toLowerCase()===String(v).toLowerCase()); }
+function getSequence(v){ return SEQUENCES.find(s => s.key===v || s.name.toLowerCase()===String(v).toLowerCase()); }
+function sequenceSwatchesHtml(seq){
+  return `<div class="mt-1">${seq.colors.map(c=>`<span class="swatch" style="background:${c}"></span>`).join("")}</div>`;
+}
+
+// ===== UI refs =====
+const grid = document.getElementById("grid");
+const empty = document.getElementById("empty");
+const q = document.getElementById("q");
+const btnClear = document.getElementById("btnClear");
+const btnRefresh = document.getElementById("btnRefresh");
+const btnNew = document.getElementById("btnNew");
+const btnNewEmpty = document.getElementById("btnNewEmpty");
+const toastEl = document.getElementById("toast");
+const toastBody = document.getElementById("toastMsg");
+const toast = new bootstrap.Toast(toastEl, { delay: 2000 });
+const modalEl = document.getElementById('modalEdit');
+const modal = new bootstrap.Modal(modalEl);
+const modalTitle = document.getElementById("modalTitle");
+
+const pickerModal = new bootstrap.Modal(document.getElementById('modalPicker'));
+const wheel = document.getElementById("wheel");
+const preview = document.getElementById("preview");
+const hexOut = document.getElementById("hexOut");
+const hexInput = document.getElementById("hexInput");
+const r = document.getElementById("r");
+const g = document.getElementById("g");
+const b = document.getElementById("b");
+const seqGrid = document.getElementById("seqGrid");
+const btnUseColor = document.getElementById("btnUseColor");
+let currentModeInput = null;
+
+function showToast(msg){ toastBody.textContent = msg; toast.show(); }
+
+// ===== State =====
+let all = [];        // lista completa
+let focusId = new URLSearchParams(location.search).get("id"); // ?id=...
+
+// ===== Cards =====
+function presets(dev){
+  return `
+    <div class="mt-3 d-flex gap-2 flex-wrap">
+      <button class="btn btn-sm btn-outline-info" data-act="preset" data-val="matutino" data-id="${dev.id}">Matutino</button>
+      <button class="btn btn-sm btn-outline-info" data-act="preset" data-val="nocturno" data-id="${dev.id}">Nocturno</button>
+      <button class="btn btn-sm btn-outline-info" data-act="preset" data-val="respiracion" data-id="${dev.id}">Respiración</button>
+      <button class="btn btn-sm btn-outline-info" data-act="picker" data-id="${dev.id}">Elegir color/seq…</button>
+      <button class="btn btn-sm btn-outline-info" data-act="preset" data-val="#FF0044" data-id="${dev.id}">#FF0044</button>
+      <button class="btn btn-sm btn-outline-info" data-act="preset" data-val="#00FFC8" data-id="${dev.id}">#00FFC8</button>
+    </div>`;
+}
+function card(dev){
+  const seq = isSequenceName(dev.mode) ? getSequence(dev.mode) : null;
+  const seqHtml = seq ? `<div class="mt-1"><small class="text-secondary">${seq.name}</small>${sequenceSwatchesHtml(seq)}</div>` : "";
+  return `
+  <div class="col-12 col-md-6 col-lg-4">
+    <div class="card card-gamer h-100 ${dev.status==='on'?'tile-on':''} ${dev.id===focusId?'card-highlight':''}" data-card="${dev.id}">
+      <div class="card-body">
+        <div class="d-flex justify-content-between">
+          <div class="dev-title">
+            <img class="dev-icon dev-icon-lg" src="${iconSrc(dev)}" alt="">
+            <strong>${dev.name ?? "(sin nombre)"}</strong>
+          </div>
+          <span class="badge badge-ip text-bg-secondary">${dev.ip ?? "-"}</span>
+        </div>
+
+        <div class="form-check form-switch mt-3">
+          <input class="form-check-input" type="checkbox" id="sw-${dev.id}" ${dev.status==='on'?'checked':''}>
+          <label class="form-check-label" for="sw-${dev.id}">Status: <b>${dev.status}</b></label>
+        </div>
+
+        <div class="input-group input-group-sm mt-3">
+          <span class="input-group-text">Mode</span>
+          <input class="form-control" id="mode-${dev.id}" value="${dev.mode ?? ''}" placeholder="#RRGGBB o secuencia">
+          <button class="btn btn-outline-primary" data-act="apply" data-id="${dev.id}">Aplicar</button>
+        </div>
+        <div class="actual-label">Actual: ${renderModeBadge(dev.mode ?? '')}</div>
+        ${seqHtml}
+
+        ${presets(dev)}
+
+        <div class="text-secondary small mt-3">Última actualización: ${dev.fechaHora ?? "-"}</div>
+
+        <div class="d-flex gap-2 mt-3">
+          <button class="btn btn-sm btn-outline-primary" data-act="edit" data-id="${dev.id}">Editar</button>
+          <button class="btn btn-sm btn-outline-danger" data-act="del" data-id="${dev.id}">Eliminar</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ===== Filters & render =====
+function matches(d, term){
+  if (!term) return true;
+  const t = term.toLowerCase();
+  return (d.name||"").toLowerCase().includes(t)
+      || (d.ip||"").toLowerCase().includes(t)
+      || (d.status||"").toLowerCase().includes(t)
+      || (d.mode||"").toLowerCase().includes(t);
+}
+function render(){
+  const term = q.value.trim();
+  const list = all.filter(d => matches(d, term));
+  list.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  grid.innerHTML = list.map(card).join("");
+  empty.classList.toggle("d-none", list.length !== 0);
+
+  if (focusId) {
+    const el = document.querySelector(`[data-card="${focusId}"]`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(()=> {
+      const e2 = document.querySelector(`[data-card="${focusId}"]`);
+      if (e2) e2.classList.remove("card-highlight");
+      focusId = null;
+    }, 2000);
+  }
+}
+async function load(){ all = await listDevices(); render(); }
+
+// ===== Grid events (toggle / presets / apply / edit / delete / picker) =====
+grid.addEventListener("change", async (e) => {
+  const sw = e.target.closest(".form-check-input");
+  if (!sw) return;
+  const id = sw.id.split("-")[1];
+  const status = sw.checked ? "on" : "off";
+  const fechaHora = nowCDMXString();
+  const dev = await updateDevice(id, { status, fechaHora });
+  await appendHistorial(dev, { fechaHora, status, mode: dev.mode, ip: dev.ip });
+  showToast(`Estado: ${status}`);
+  await load();
+});
+
+grid.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+
+  if (act === "preset") {
+    const val = btn.dataset.val;
+    const input = document.getElementById(`mode-${id}`);
+    if (input) input.value = val;
+    return;
+  }
+
+  if (act === "picker") {
+    currentModeInput = document.getElementById(`mode-${id}`);
+    openPicker();
+    return;
+  }
+
+  if (act === "apply") {
+    const input = document.getElementById(`mode-${id}`);
+    const val = input.value.trim();
+    if (val && val.startsWith("#") && !isHexColor(val)) { showToast("HEX inválido"); return; }
+    const fechaHora = nowCDMXString();
+    const dev = await updateDevice(id, { mode: val, fechaHora });
+    await appendHistorial(dev, { fechaHora, status: dev.status, mode: val, ip: dev.ip });
+    showToast("Modo aplicado");
+    await load();
+    return;
+  }
+
+  if (act === "edit") {
+    const dev = await getDevice(id);
+    document.getElementById("devId").value = dev.id;
+    document.getElementById("name").value = dev.name ?? "";
+    document.getElementById("ip").value = dev.ip ?? "";
+    document.getElementById("status").value = dev.status ?? "off";
+    document.getElementById("mode").value = dev.mode ?? "";
+    document.getElementById("btnPick").onclick = () => { currentModeInput = document.getElementById("mode"); openPicker(); };
+    modalTitle.textContent = "Editar dispositivo";
+    modal.show();
+    return;
+  }
+
+  if (act === "del") {
+    const device = all.find(x => x.id === id);
+    if (!device) return;
+    if (!confirm(`Eliminar "${device.name ?? id}"?`)) return;
+    await deleteDevice(id);
+    showToast("Dispositivo eliminado");
+    await load();
+    return;
+  }
+});
+
+// ===== Toolbar =====
+btnNew.addEventListener("click", () => {
+  document.getElementById("devId").value = "";
+  document.getElementById("name").value = "";
+  document.getElementById("ip").value = "";
+  document.getElementById("status").value = "off";
+  document.getElementById("mode").value = "";
+  document.getElementById("btnPick").onclick = () => { currentModeInput = document.getElementById("mode"); openPicker(); };
+  modalTitle.textContent = "Nuevo dispositivo";
+  modal.show();
+});
+btnNewEmpty.addEventListener("click", () => btnNew.click());
+btnRefresh.addEventListener("click", load);
+q.addEventListener("input", render);
+btnClear.addEventListener("click", ()=>{ q.value=""; render(); });
+
+// ===== Guardar (crear/editar) =====
+document.getElementById("btnSave").addEventListener("click", async () => {
+  const id = document.getElementById("devId").value.trim();
+  const payload = {
+    name: document.getElementById("name").value.trim(),
+    ip: document.getElementById("ip").value.trim(),
+    status: document.getElementById("status").value,
+    mode: document.getElementById("mode").value.trim(),
+    fechaHora: nowCDMXString()
+  };
+  if (!payload.name || !payload.ip || !payload.mode) {
+    showToast("Completa Nombre, IP y Mode."); return;
+  }
+  if (payload.mode.startsWith("#") && !isHexColor(payload.mode)) {
+    showToast("HEX inválido. Usa #RRGGBB."); return;
+  }
+  if (id) {
+    const updated = await updateDevice(id, payload);
+    await appendHistorial(updated, { fechaHora: updated.fechaHora, status: updated.status, mode: updated.mode, ip: updated.ip });
+    showToast("Dispositivo actualizado");
+  } else {
+    const created = await createDevice({ ...payload, historial: [] });
+    await appendHistorial(created, { fechaHora: created.fechaHora, status: created.status, mode: created.mode, ip: created.ip });
+    showToast("Dispositivo creado");
+  }
+  modal.hide();
+  await load();
+});
+
+// ===== Picker (Color & Sequences) =====
+function rgbToHex(r,g,b){
+  const h = (n)=>Number(n).toString(16).padStart(2,"0").toUpperCase();
+  return `#${h(r)}${h(g)}${h(b)}`;
+}
+function hexToRgb(hex){
+  const ok = /^#([0-9a-fA-F]{6})$/.test(hex);
+  if (!ok) return {r:255,g:255,b:255};
+  const v = hex.slice(1);
+  return { r: parseInt(v.slice(0,2),16), g: parseInt(v.slice(2,4),16), b: parseInt(v.slice(4,6),16) };
+}
+function hsvToRgb(h,s,v){
+  const c = v * s, m = v - c, x = c * (1 - Math.abs((h/60)%2 - 1));
+  let [rp,gp,bp] = [0,0,0];
+  if (0<=h&&h<60){ [rp,gp,bp]=[c,x,0]; }
+  else if (60<=h&&h<120){ [rp,gp,bp]=[x,c,0]; }
+  else if (120<=h&&h<180){ [rp,gp,bp]=[0,c,x]; }
+  else if (180<=h&&h<240){ [rp,gp,bp]=[0,x,c]; }
+  else if (240<=h&&h<300){ [rp,gp,bp]=[x,0,c]; }
+  else { [rp,gp,bp]=[c,0,x]; }
+  return { r: Math.round((rp+m)*255), g: Math.round((gp+m)*255), b: Math.round((bp+m)*255) };
+}
+
+function syncFromRGB(){
+  const hex = rgbToHex(r.value, g.value, b.value);
+  preview.style.background = hex; hexOut.textContent = hex; hexInput.value = hex;
+}
+function syncFromHEX(){
+  const val = hexInput.value.trim().toUpperCase();
+  if (/^#([0-9A-F]{6})$/.test(val)) {
+    const {r:rr,g:gg,b:bb} = hexToRgb(val);
+    r.value = rr; g.value = gg; b.value = bb;
+    preview.style.background = val; hexOut.textContent = val;
+  }
+}
+function openPicker(){
+  // inicializa con el valor actual del input (si existe)
+  const val = (currentModeInput?.value || "").trim().toUpperCase();
+  hexInput.value = /^#([0-9A-F]{6})$/.test(val) ? val : "#FFFFFF";
+  syncFromHEX();
+  pickerModal.show();
+}
+
+// sincronización sliders/hex
+[ "input","change" ].forEach(evt => {
+  r.addEventListener(evt, syncFromRGB);
+  g.addEventListener(evt, syncFromRGB);
+  b.addEventListener(evt, syncFromRGB);
+  hexInput.addEventListener(evt, syncFromHEX);
+});
+
+// --- Color wheel corregido (+90°) y arrastrable ---
+let picking = false;
+function pickAt(clientX, clientY){
+  const rect = wheel.getBoundingClientRect();
+  const cx = rect.left + rect.width/2, cy = rect.top + rect.height/2;
+  const dx = clientX - cx, dy = clientY - cy;
+  // atan2 devuelve 0° a la derecha; nuestra rueda tiene rojo ARRIBA,
+  // así que giramos +90° para alinear rojo con la parte superior.
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;   // -180..180
+  const h = (angle + 450) % 360;                      // <-- giro +90°
+  const radius = rect.width/2;
+  const s = Math.min(1, Math.hypot(dx,dy) / radius);  // 0..1
+  const v = 1;                                        // brillo 100%
+  const {r:rr,g:gg,b:bb} = hsvToRgb(h, s, v);
+  r.value = rr; g.value = gg; b.value = bb;
+  syncFromRGB();
+}
+wheel.addEventListener("pointerdown", (e) => { picking = true; wheel.setPointerCapture(e.pointerId); pickAt(e.clientX, e.clientY); });
+wheel.addEventListener("pointermove", (e) => { if (picking) pickAt(e.clientX, e.clientY); });
+wheel.addEventListener("pointerup",   (e) => { picking = false; try{ wheel.releasePointerCapture(e.pointerId);}catch{} });
+wheel.addEventListener("pointerleave",(e) => { picking = false; });
+
+btnUseColor.addEventListener("click", () => {
+  if (currentModeInput) currentModeInput.value = hexInput.value.toUpperCase();
+  pickerModal.hide();
+});
+
+// Render catálogo de secuencias (ya lo tenías)
+seqGrid.innerHTML = SEQUENCES.map(s => `
+  <div class="seq-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <strong>${s.name}</strong>
+      <button class="btn btn-sm btn-outline-primary" data-seq="${s.key}">Seleccionar</button>
+    </div>
+    <div>${s.colors.map(c=>`<span class="swatch" style="background:${c}"></span>`).join("")}</div>
+  </div>
+`).join("");
+seqGrid.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-seq]");
+  if (!btn) return;
+  const key = btn.dataset.seq;
+  if (currentModeInput) currentModeInput.value = key;
+  pickerModal.hide();
+});
+
+
+// ===== Init =====
+document.addEventListener("DOMContentLoaded", load);
+</script>
+</body>
+</html>

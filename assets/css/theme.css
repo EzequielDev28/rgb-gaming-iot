@@ -1,0 +1,89 @@
+/* Fondo y tipografía */
+body {
+  background: radial-gradient(1200px 600px at 20% -10%, #0f1324 0, #0a0d1a 50%, #070913 100%);
+  color: #e7ecff;
+}
+
+/* Navbar glass */
+.navbar-dark {
+  background: rgba(10, 12, 28, 0.75) !important;
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(90, 116, 250, 0.2);
+}
+
+/* Hero / glass panels */
+.glass {
+  background: rgba(17, 22, 44, 0.55);
+  border: 1px solid rgba(90, 116, 250, 0.2);
+  box-shadow: 0 0 1rem rgba(80, 120, 255, 0.15);
+}
+
+/* Cards estilo gamer */
+.card-gamer {
+  background: rgba(17, 22, 44, 0.6);
+  border: 1px solid rgba(90, 116, 250, 0.2);
+  border-radius: 1rem;
+  box-shadow: 0 0 0.75rem rgba(80, 120, 255, 0.15);
+  transition: .18s ease;
+}
+.card-gamer:hover {
+  box-shadow: 0 0 1.25rem rgba(120, 160, 255, 0.25);
+  transform: translateY(-2px);
+}
+.tile-on {
+  outline: 2px solid rgba(0, 255, 170, .35);
+  box-shadow: 0 0 12px rgba(0, 255, 170, .2) inset;
+}
+
+/* Chips y badges */
+.chip-color {
+  display:inline-block; width:14px; height:14px; border-radius:50%;
+  margin-right:.35rem; border:1px solid rgba(255,255,255,.25); vertical-align:middle;
+}
+.badge-ip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+}
+
+/* Tablas oscuras legibles */
+.table-dark th, .table-dark td {
+  vertical-align: middle;
+}
+
+  .dev-row { gap:.75rem; }
+  .dev-icon {
+    width:32px; height:32px; object-fit:contain;
+    filter: drop-shadow(0 0 6px rgba(80,120,255,.15));
+  }
+  .dev-title { display:flex; align-items:center; gap:.5rem; }
+
+  /* Iconos de dispositivo */
+.dev-title { display:flex; align-items:center; gap:.5rem; }
+.dev-icon { width:32px; height:32px; object-fit:contain; filter: drop-shadow(0 0 6px rgba(80,120,255,.15)); }
+.dev-icon-lg { width:36px; height:36px; }
+.swatch    { width:14px; height:14px; border-radius:4px; border:1px solid rgba(255,255,255,.3); display:inline-block; margin-right:4px; vertical-align:middle; }
+
+:root {
+  --title-color:   #E6ECFF; /* títulos */
+  --status-color:  #B3D9FF; /* texto "Status" */
+  --actual-color:  #FFD6A5; /* texto "Actual" */
+}
+
+/* Títulos de tarjeta */
+.card-gamer .card-title,
+.card-gamer strong {
+  color: var(--title-color);
+}
+
+/* Texto de estado */
+.card-gamer .form-check-label,
+.card-gamer label {
+  color: var(--status-color);
+}
+
+/* Texto de "Actual:" en las tarjetas */
+.card-gamer .actual-label,
+.card-gamer .actual-label strong {
+  color: var(--actual-color);
+}
+
+
